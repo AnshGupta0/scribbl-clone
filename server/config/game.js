@@ -3,17 +3,17 @@ const words = require("./words");
 
 // creating a game class to make a game instance when running the backend.
 class Game {
-  constructor() {
+  constructor(totalRounds = 3, totalTime = 60) {
     // GAME STATE.
     this.playersList = [];
     this.drawer = "";
-    this.time = 60;
+    this.totalTime = totalTime;
+    this.time = totalTime;
     this.draw = []
-    this.totalTime = 60;
     this.currentWord = "";
     this.drawerWidth = 0;
     this.drawerHeight = 0;
-    this.totalRounds = 3;
+    this.totalRounds = totalRounds;
     this.currentRound = 1;
     this.isStarted = false;
     this.isHintSent = false;
@@ -132,7 +132,6 @@ class Game {
     this.drawer = "";
     this.time = this.totalTime;
     this.currentWord = "";
-    this.totalRounds = 3;
     this.currentRound = 1;
     this.isStarted = false;
     this.isHintSent = false;

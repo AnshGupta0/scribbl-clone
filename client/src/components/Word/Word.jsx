@@ -4,12 +4,12 @@ import './word.scss'
 import { GameContext } from "../../contexts/GameContext";
 
 export default function Word() {
-  const {round, wordToGuess, correctWord} = useContext(GameContext);
+  const {round, totalRounds, wordToGuess, correctWord} = useContext(GameContext);
   return (
     <div className="word-component">
       <div className="clock">
         <Clock />
-        Round {round} of 3
+        Round {round} of {totalRounds}
       </div>
       <div className="word">
         <div>Guess This</div>

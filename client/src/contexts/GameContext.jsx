@@ -1,53 +1,31 @@
 import { createContext, useState } from "react";
-
 import { io } from "socket.io-client";
 
-const socket = io.connect("https://skribbl-backend-pkuy.onrender.com/");
+const SOCKET_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3001";
+const socket = io(SOCKET_URL);
 
-export const GameContext = createContext({
-  username: "",
-  setUsername: () => {},
-  messagesArray: [],
-  setmessageesArray: () => {},
-  sendMessage: () => {},
-  socket: null,
-  avatar: {},
-  setAvatar: () => {},
-  isLoggedIn: false,
-  setIsLoggedIn: () => {},
-  playersList: {},
-  setPlayersList: () => {},
-  isChoosing: false,
-  wordsToChooseFrom: [],
-  chooseWords: () => {},
-  setIsChoosing: () => {},
-  time: 60,
-  setTime: () => {},
-  round: 1,
-  setRound: () => {},
-  wordToGuess: [],
-  setWordToGuess: () => {},
-  isAllowedToDraw: false,
-  setIsAllowedToDraw: () => {},
-  correctWord: "",
-  setCorrectWord: () => {},
-  isTurnOver: false,
-  setIsTurnOver: () => {},
-  isGameOver: false,
-  setIsGameOver: () => {},
-  reset: () => {},
-});
+export const GameContext = createContext({});
 
 export const GameContextProvider = ({ children }) => {
   const [username, setUsername] = useState("");
   const [messagesArray, setMessagesArray] = useState([]);
   const [avatar, setAvatar] = useState({});
+
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isInLobby, setIsInLobby] = useState(false);
+  const [isGameStarted, setIsGameStarted] = useState(false);
+
+  const [roomId, setRoomId] = useState("");
+  const [isHost, setIsHost] = useState(false);
+  const [roomSettings, setRoomSettings] = useState({});
+
   const [playersList, setPlayersList] = useState([]);
+
   const [isChoosing, setIsChoosing] = useState(false);
   const [wordsToChooseFrom, setWordsToChooseFrom] = useState([]);
   const [time, setTime] = useState(60);
   const [round, setRound] = useState(1);
+  const [totalRounds, setTotalRounds] = useState(3);
   const [wordToGuess, setWordToGuess] = useState([]);
   const [isAllowedToDraw, setIsAllowedToDraw] = useState(false);
   const [correctWord, setCorrectWord] = useState("");
@@ -58,53 +36,53 @@ export const GameContextProvider = ({ children }) => {
     setPlayersList([]);
     setCorrectWord("");
     setWordToGuess([]);
-    setAvatar({});
     setIsAllowedToDraw(false);
     setIsChoosing(false);
     setMessagesArray([]);
     setRound(1);
     setIsLoggedIn(false);
+    setIsInLobby(false);
+    setIsGameStarted(false);
+    setRoomId("");
+    setIsHost(false);
   };
+
   const chooseWords = (chosenWords) => {
     setIsChoosing(true);
     setWordsToChooseFrom(chosenWords);
   };
+
   const sendMessage = (message) => {
-    setMessagesArray([...messagesArray, { username, message }]);
+    setMessagesArray((prev) => [...prev, { username, message, color: "black" }]);
     socket.emit("send_message", { username, message, color: "black" });
   };
+
   const value = {
-    username,
-    setUsername,
+    username, setUsername,
     sendMessage,
-    messagesArray,
-    setMessagesArray,
+    messagesArray, setMessagesArray,
     socket,
-    avatar,
-    setAvatar,
-    isLoggedIn,
-    setIsLoggedIn,
-    playersList,
-    setPlayersList,
-    isChoosing,
-    setIsChoosing,
+    avatar, setAvatar,
+    isLoggedIn, setIsLoggedIn,
+    isInLobby, setIsInLobby,
+    isGameStarted, setIsGameStarted,
+    roomId, setRoomId,
+    isHost, setIsHost,
+    roomSettings, setRoomSettings,
+    playersList, setPlayersList,
+    isChoosing, setIsChoosing,
     wordsToChooseFrom,
     chooseWords,
-    wordToGuess,
-    setWordToGuess,
-    time,
-    setTime,
-    round,
-    setRound,
-    isAllowedToDraw,
-    setIsAllowedToDraw,
-    correctWord,
-    setCorrectWord,
-    isTurnOver,
-    setIsTurnOver,
-    isGameOver,
-    setIsGameOver,
+    wordToGuess, setWordToGuess,
+    time, setTime,
+    round, setRound,
+    totalRounds, setTotalRounds,
+    isAllowedToDraw, setIsAllowedToDraw,
+    correctWord, setCorrectWord,
+    isTurnOver, setIsTurnOver,
+    isGameOver, setIsGameOver,
     reset,
   };
+
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 };

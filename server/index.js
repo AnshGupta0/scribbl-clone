@@ -5,237 +5,297 @@ const { Server } = require("socket.io");
 const cors = require("cors");
 const Game = require("./config/game");
 const Player = require("./config/player");
-
-const game = new Game();
+const Room = require("./config/room");
 
 app.use(cors());
-//creating http server.
 const server = http.createServer(app);
-// change the cors origin to the domain or url of the client.
+
 const io = new Server(server, {
   cors: {
-    origin: "https://skribble-clone.netlify.app",
+    origin: "*",
     methods: ["GET", "POST"],
   },
 });
 
-//connecting to sockts.
+const rooms = new Map();
+
+const generateRoomId = () => {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let id = "";
+  for (let i = 0; i < 6; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  return id;
+};
+
+const uniqueRoomId = () => {
+  let id = generateRoomId();
+  while (rooms.has(id)) id = generateRoomId();
+  return id;
+};
+
+const updatePlayersState = (roomId) => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  io.to(roomId).emit("update_players_state", room.game.getPlayers());
+};
+
+const endTurn = (roomId) => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  const { game } = room;
+
+  const guessedUsers = game.getGuessedUsers();
+  game.isHintSent = false;
+  const drawer = game.getDrawer();
+  if (drawer) drawer.score += guessedUsers.length * 10;
+  updatePlayersState(roomId);
+
+  clearInterval(room.timer);
+  clearTimeout(room.timer);
+  game.resetPlayerState();
+  game.resetTimer();
+
+  if (game.getRemainingPlayers().length === 0 && game.checkLastRound()) {
+    io.to(roomId).emit("game_over", game.getPlayers());
+    game.reset();
+    room.timer = setTimeout(() => {
+      game.isStarted = true;
+      startNextTurn(roomId);
+    }, 10000);
+  } else {
+    io.to(roomId).emit("turn_over", game.currentWord);
+    room.timer = setTimeout(() => startNextTurn(roomId), 3000);
+  }
+};
+
+const startNextTurn = (roomId) => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  io.to(roomId).emit("clear_canvas");
+  io.to(roomId).emit("results_done");
+  room.game.chooseNextPlayer();
+  updatePlayersState(roomId);
+};
+
+const startTimer = (roomId) => {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  const { game } = room;
+
+  room.timer = setInterval(() => {
+    if (game.getPlayers().length < 2) {
+      clearInterval(room.timer);
+      return;
+    }
+    io.to(roomId).emit("time", game.getTime());
+
+    if (game.getTime() <= game.totalTime / 2 && !game.isHintSent) {
+      const hint = game.getHint();
+      let wordToGuess = game.getWordToGuess();
+      hint.forEach((h) => (wordToGuess[h.randomIndex] = h.correspondingLetter));
+      io.to(roomId).emit("hint", wordToGuess);
+      game.isHintSent = true;
+    }
+
+    if (game.getTime() === 0) {
+      endTurn(roomId);
+      return;
+    }
+    game.oneSecondPassed();
+  }, 1000);
+};
+
 io.on("connection", (socket) => {
-  //function to update the player state on the client side.
-  const updatePlayersState = () => {
-    io.sockets.emit("update_players_state", game.getPlayers());
-  };
-  //function to end the turn when which can be when the time runs out or all players guess correct.
-  const endTurn = () => {
-    //getting users who have guessed correct.
-    const guessedUsers = game.getGuessedUsers();
-    // reverting back the isHintSent value
-    game.isHintSent = false;
-    //finding who is currently drawing.
-    const drawer = game.getDrawer();
-    //rewarding the drawer if more people have guessed correct.
-    drawer.score += guessedUsers.length * 10;
-    updatePlayersState();
-    //making sure that the timer is stopped when turn ends and reseting turn and player state.
-    clearInterval(timer);
-    game.resetPlayerState();
-    game.resetTimer();
-    //cheking if all players have had their turn and all rounds have finished.
-    if (
-      game.getRemainingPlayers().length === 0 && game.checkLastRound()
-    ) {
-      io.sockets.emit("game_over", game.getPlayers());
-      game.reset();
-      timer = setTimeout(()=>{
-        game.isStarted = true;
-        startNextTurn()
-      }, 10000);
-    }
-    // if not then start the next turn after 3 seconds to display scores after the turn.
-    else {
-      io.sockets.emit("turn_over", game.currentWord);
-      timer = setTimeout(startNextTurn, 3000);
-    }
-  };
-  //function to start next turn.
-  const startNextTurn = () => {
-    //clearing the canvas for all clients.
-    io.sockets.emit("clear_canvas");
-    //telling the clients to stop showing the results and to prepare for next turn.
-    io.sockets.emit("results_done");
-    //at the start of new turn choosing a random player who has not had his turn yet and updating the game state with his name.
-    game.chooseNextPlayer();
-    updatePlayersState();
-  };
-  //function to start the timer and to update and send it to clients after each second.
-  const startTimer = () => {
-    timer = setInterval(() => {
-      //if players are less than 2 then clear the interval.
-      if (game.getPlayers() < 2) {
-        clearInterval(timer);
-      }
-      //sending the time to client after each second i.e, 1000ms.
-      io.sockets.emit("time", game.getTime());
-      //if the turn hits the half way point send a hint to all players once.
-      if (game.getTime() <= game.totalTime / 2 && !game.isHintSent) {
-        const hint = game.getHint();
-        let wordToGuess = game.getWordToGuess();
-        hint.map((h) => (wordToGuess[h.randomIndex] = h.correspondingLetter));
-        io.sockets.emit("hint", wordToGuess);
-        game.isHintSent = true;
-      }
-      // end the turn when timer hits 0.
-      if (game.getTime() === 0) {
-        endTurn();
-      }
-      //subtract one second from game time after every one second
-      game.oneSecondPassed();
-    }, 1000);
-  };
-  // printing the socket id of users joining the game in the console.
-  console.log(`a new user has connected: ${socket.id}`);
-  //taking message(guess) from client and broadcasting it to all other players.
-  socket.on("send_message", (data) => {
-    //checking if user has guessed correctly. if yes, sending a message to other players that the user has guessed.
-    if (data.message.toLowerCase() === game.currentWord.toLowerCase()) {
-      const guessedUser = game.getPlayers().find(
-        (player) => player.id === socket.id
-      );
-      // finding players who have not guessed yet.
-      const noGuessPlayers = game.getPlayers().filter(
-        (player) => !player.hasGuessed
-      );
-      // if the player has not guessed before, then giving him points and changing his state.
-      if (!guessedUser.hasGuessed) {
-        guessedUser.score += noGuessPlayers.length * 10 + 10;
-        //telling all other players that the user has guessed correctly.
-        io.sockets.emit("receive_message", {
-          username: "server",
-          message: `${guessedUser.username} has guessed the word`,
-          color: "green",
-        });
-      }
-      //updating the player (who has guessed the word)'s state.
-      guessedUser.hasGuessed = true;
-      // updating player state for all clients.
-      updatePlayersState();
-      if (game.hasEveryoneGuessed()) {
-        endTurn();
-      }
-    } 
-    // if the user has not guessed correctly, then just broadcast the message to other players.
-    else {
-      socket.broadcast.emit("receive_message", data);
-    }
-  });
-  // telling clients to move to the coordiante where the drawing will start.
-  socket.on("start_drawing", (data) => {
-    socket.broadcast.emit("client_start_drawing", data);
-  });
-  // telling clients to move to the coordiante where the drawer is moving his mouse to draw.
-  socket.on("draw", (data) => {
-    socket.broadcast.emit("client_draw", data);
-  });
-  // telling the clients that the drawer has finished the stroke.
-  socket.on("finish_drawing", () => {
-    socket.broadcast.emit("client_finish_drawing");
-  });
-  //telling all users to clear their canvas when the drawer clears his canvas.
-  socket.on("clear_canvas", () => {
-    socket.broadcast.emit("clear_canvas");
-  });
-  //taking player data and storing it in the game object (name and avatar) when he joins.
-  socket.on("join_game", (data) => {
-    const { username, avatar } = data;
-    // creating a new instace of the player object and pushing it into the game object
-    if(game.playersList.find(p=>p.id == socket.id)){
-      return
-    }
+  console.log(`connected: ${socket.id}`);
+  let currentRoomId = null;
+
+  const getRoom = () => rooms.get(currentRoomId);
+
+  socket.on("create_room", ({ username, avatar, settings }) => {
+    const roomId = uniqueRoomId();
+    currentRoomId = roomId;
+
+    const room = new Room(roomId, socket.id, settings);
+    rooms.set(roomId, room);
+
     const newPlayer = new Player(socket.id, username, avatar);
-    game.addPlayer(newPlayer);
-    // telling everyone that a new player has joined.
-    socket.emit("game_joined");
-    io.sockets.emit("receive_message", {
+    room.game.addPlayer(newPlayer);
+    socket.join(roomId);
+
+    socket.emit("room_created", {
+      roomId,
+      players: room.game.getPlayers(),
+      settings: room.settings,
+      hostId: room.hostId,
+    });
+
+    io.to(roomId).emit("receive_message", {
       username: "server",
-      message: `${data.username} has joined the game`,
+      message: `${username} created the room`,
       color: "#2bab2b",
     });
   });
-  // client telling the server that he has joined the game.
-  socket.on("game_joined", () => {
-    // telling other players to update their state because new player has joined.
-    io.sockets.emit("new_player", game.getPlayers());
-    // starting the game if the game isn't already started and player count is more than 1.
-    if (!game.isStarted && game.getPlayers().length >= 2) {
-      game.startGame();
-      startNextTurn();
+
+  socket.on("join_room", ({ roomId, username, avatar }) => {
+    const upperRoomId = (roomId || "").toUpperCase().trim();
+    const room = rooms.get(upperRoomId);
+
+    if (!room) {
+      socket.emit("room_error", "Room not found. Check the room code and try again.");
+      return;
+    }
+    if (room.game.getPlayers().length >= room.settings.maxPlayers) {
+      socket.emit("room_error", "Room is full.");
+      return;
+    }
+    if (room.game.isStarted) {
+      socket.emit("room_error", "Game already in progress.");
+      return;
+    }
+
+    currentRoomId = upperRoomId;
+    const newPlayer = new Player(socket.id, username, avatar);
+    room.game.addPlayer(newPlayer);
+    socket.join(upperRoomId);
+
+    socket.emit("room_joined", {
+      roomId: upperRoomId,
+      players: room.game.getPlayers(),
+      settings: room.settings,
+      hostId: room.hostId,
+    });
+
+    socket.broadcast.to(upperRoomId).emit("new_player", room.game.getPlayers());
+
+    io.to(upperRoomId).emit("receive_message", {
+      username: "server",
+      message: `${username} has joined the room`,
+      color: "#2bab2b",
+    });
+  });
+
+  socket.on("start_game", () => {
+    const room = getRoom();
+    if (!room || socket.id !== room.hostId) return;
+    if (room.game.getPlayers().length < 2) {
+      socket.emit("room_error", "Need at least 2 players to start.");
+      return;
+    }
+    room.game.startGame();
+    io.to(currentRoomId).emit("game_started");
+    startNextTurn(currentRoomId);
+  });
+
+  socket.on("send_message", (data) => {
+    const room = getRoom();
+    if (!room) return;
+    const { game } = room;
+
+    if (data.message.toLowerCase().trim() === game.currentWord.toLowerCase().trim()) {
+      const guessedUser = game.getPlayers().find((p) => p.id === socket.id);
+      const noGuessPlayers = game.getPlayers().filter((p) => !p.hasGuessed);
+
+      if (guessedUser && !guessedUser.hasGuessed) {
+        guessedUser.score += noGuessPlayers.length * 10 + 10;
+        io.to(currentRoomId).emit("receive_message", {
+          username: "server",
+          message: `${guessedUser.username} guessed the word!`,
+          color: "green",
+        });
+      }
+      if (guessedUser) guessedUser.hasGuessed = true;
+      updatePlayersState(currentRoomId);
+      if (game.hasEveryoneGuessed()) endTurn(currentRoomId);
+    } else {
+      socket.broadcast.to(currentRoomId).emit("receive_message", data);
     }
   });
-  // chooser (player who is assigned the choosing role by the server) asking the server for words.
-  socket.on("give_words", () => {
-    //using chooseThreeWords() method from the game object to get three random words from the words list.
-    const threeWords = game.chooseThreeWords();
-    // giving the words to the chooser.
-    socket.emit("receive_words", threeWords);
+
+  socket.on("start_drawing", (data) => {
+    socket.broadcast.to(currentRoomId).emit("client_start_drawing", data);
   });
-  // chooser sending back his choice from the three words.
-  socket.on("send_choice", ({choice, screenWidth, screenHeight}) => {
-    // assigning drawing role to the chooser and taking back his choosing role.
-    const drawer = game.getPlayers().find((player) => player.id === socket.id);
+
+  socket.on("draw", (data) => {
+    socket.broadcast.to(currentRoomId).emit("client_draw", data);
+  });
+
+  socket.on("finish_drawing", () => {
+    socket.broadcast.to(currentRoomId).emit("client_finish_drawing");
+  });
+
+  socket.on("clear_canvas", () => {
+    socket.broadcast.to(currentRoomId).emit("clear_canvas");
+  });
+
+  socket.on("undo_stroke", () => {
+    socket.broadcast.to(currentRoomId).emit("undo_stroke");
+  });
+
+  socket.on("give_words", () => {
+    const room = getRoom();
+    if (!room) return;
+    const words = room.game.chooseThreeWords();
+    socket.emit("receive_words", words);
+  });
+
+  socket.on("send_choice", ({ choice, screenWidth, screenHeight }) => {
+    const room = getRoom();
+    if (!room) return;
+    const { game } = room;
+
+    const drawer = game.getPlayers().find((p) => p.id === socket.id);
+    if (!drawer) return;
     drawer.isDrawing = true;
     drawer.isChoosing = false;
     game.drawer = drawer.username;
-    // updating the current word to the word chosen by the chooser.
     game.currentWord = choice;
-    // updating the parent width of the canvas to ensure everyone resizes their canvas for the turn.
     game.drawerWidth = screenWidth;
     game.drawerHeight = screenHeight;
-    updatePlayersState();
-    /* generating an array based on the length of the correct word to display of the client side. 
-      Something like this ([ _ , _ , _ , _ , _ , _ ])    
-    */
+    updatePlayersState(currentRoomId);
+
     const wordToGuess = game.getWordToGuess();
-    // telling players that the turn has started and sending some state like time, word to guess and current round.
-    io.sockets.emit("start_turn", {
+    io.to(currentRoomId).emit("start_turn", {
       time: game.time,
       wordToGuess,
       round: game.currentRound,
+      totalRounds: game.totalRounds,
       drawerWidth: game.drawerWidth,
       drawerHeight: game.drawerHeight,
     });
-    // starting the timer.
-    startTimer();
+    startTimer(currentRoomId);
   });
-  // Runs when the a player disconnects from the game.
+
   socket.on("disconnect", () => {
-    // printing out which socket has disconnected.
-    console.log(`a user has disconnected: ${socket.id}`);
-    // finding the player who has disconnected using their id (which is also the socket id).
-    const disconnectedPlayer = game.getPlayers().find(
-      (player) => player.id === socket.id
-    ).username;
-    // if the disconnected player is in the player list tell everyone else that he has left.
+    console.log(`disconnected: ${socket.id}`);
+    if (!currentRoomId) return;
+
+    const room = rooms.get(currentRoomId);
+    if (!room) return;
+
+    const disconnectedPlayer = room.game.getPlayers().find((p) => p.id === socket.id);
     if (disconnectedPlayer) {
-      socket.broadcast.emit("receive_message", {
+      socket.broadcast.to(currentRoomId).emit("receive_message", {
         username: "server",
-        message: `${disconnectedPlayer} has left the game`,
+        message: `${disconnectedPlayer.username} has left`,
         color: "red",
       });
     }
-    //remove the player from the playersList in the game state.
-    game.removePlayer(socket.id);
-    // tell other players to remove him as well.
-    socket.broadcast.emit("remove_player", game.playersList);
-    // if player count is less than 2 then stop and reset the game as it cannot continue.
-    if (game.playersList.length < 2 && game.isStarted) {
-      game.reset();
-      clearInterval(timer);
+
+    room.game.removePlayer(socket.id);
+    io.to(currentRoomId).emit("remove_player", room.game.playersList);
+
+    if (room.game.playersList.length < 2 && room.game.isStarted) {
+      clearInterval(room.timer);
+      clearTimeout(room.timer);
+      room.game.reset();
+    }
+
+    if (room.game.playersList.length === 0) {
+      rooms.delete(currentRoomId);
     }
   });
 });
 
-/* broadcasting the server api on the network (using the broadcast api i.e, 0.0.0.0) and port 3001
- for players to access and join the game */
-server.listen(3001, "0.0.0.0", () => {
-  console.log(`Listening at port ${process.env.PORT || "3001"}`);
+const PORT = process.env.PORT || 3001;
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server listening on port ${PORT}`);
 });

@@ -5,71 +5,47 @@ import { CanvasContext } from "../../contexts/CanvasContext";
 import { GameContext } from "../../contexts/GameContext";
 
 export default function Palette() {
-  const { setCurrentColor, currentColor, clearCanvas, setBrushSize } =
+  const { setCurrentColor, currentColor, clearCanvas, setBrushSize, brushSize, undoCanvas, isErasing, toggleEraser } =
     useContext(CanvasContext);
-  const { socket } = useContext(GameContext);
-  const { isAllowedToDraw } = useContext(GameContext);
+  const { socket, isAllowedToDraw } = useContext(GameContext);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const toggleMenu = () => {
-    setIsMenuOpen(!isMenuOpen);
-  };
-  const handleClear = () => {
-    clearCanvas();
-    socket.emit("clear_canvas");
-  };
+
+  const handleClear = () => { clearCanvas(); socket.emit("clear_canvas"); };
+  const handleUndo = () => { undoCanvas(); socket.emit("undo_stroke"); };
+  const handleColorClick = (color) => { if (isErasing) toggleEraser(); setCurrentColor(color); };
+
+  const BRUSH_SIZES = [
+    { label: "Small", size: 4 },
+    { label: "Medium", size: 10 },
+    { label: "Large", size: 18 },
+    { label: "XL", size: 28 },
+  ];
+
   return (
     <div className={`palette-container ${isAllowedToDraw ? "" : "hidden"}`}>
       <div
-        style={{ backgroundColor: currentColor }}
+        style={{ backgroundColor: isErasing ? "#fff" : currentColor, border: isErasing ? "2px dashed #aaa" : "2px solid #333" }}
         className="selected-color"
-      ></div>
+      />
       <div className="colors">
         {colors.map((color) => (
-          <div
-            className="color"
-            key={color.id}
-            data={color.value}
-            onClick={() => setCurrentColor(color.value)}
-            style={{ backgroundColor: color.value }}
-          >
-            &zwnj;
-          </div>
+          <div className="color" key={color.id} onClick={() => handleColorClick(color.value)} style={{ backgroundColor: color.value }} />
         ))}
       </div>
-      <button className="clear" onClick={handleClear}>
-        Clear Canvas
-      </button>
+      <div className="tool-buttons">
+        <button className={`tool-btn ${isErasing ? "active" : ""}`} onClick={toggleEraser}>Eraser</button>
+        <button className="tool-btn" onClick={handleUndo}>Undo</button>
+        <button className="tool-btn danger" onClick={handleClear}>Clear</button>
+      </div>
       <div className="brush-selector">
-        <button className="brush" onClick={toggleMenu}>
-          Select Brush Size
-        </button>
+        <button className="brush" onClick={() => setIsMenuOpen((v) => !v)}>Brush: {brushSize}px</button>
         {isMenuOpen && (
           <div className="menu">
-            <div
-              onClick={() => {
-                setIsMenuOpen(false);
-                setBrushSize(5);
-              }}
-            >
-              Small (5px)
-            </div>
-            <div
-              onClick={() => {
-                setIsMenuOpen(false);
-                setBrushSize(10);
-              }}
-            >
-              Medium (10px)
-            </div>
-            <div
-              onClick={() => {
-                setIsMenuOpen(false);
-                setBrushSize(15);
-              }}
-            >
-              Large (15px)
-            </div>
-            {/* Add more sizes as needed */}
+            {BRUSH_SIZES.map(({ label, size }) => (
+              <div key={size} onClick={() => { setIsMenuOpen(false); setBrushSize(size); }} className={brushSize === size ? "selected" : ""}>
+                {label} ({size}px)
+              </div>
+            ))}
           </div>
         )}
       </div>
