@@ -1,3 +1,144 @@
 # Skribbl Clone
 
-Welcome to the Skribbl Clone repository, a real-time drawing and guessing game. This project combines the power of MongoDB, Express.js, React.js, and Node.js to deliver a seamless and interactive gaming experience.
+A real-time multiplayer drawing and guessing game — like skribbl.io. Players take turns drawing a secret word while others race to guess it in the chat. Built with React, Node.js, and Socket.IO.
+
+---
+
+## Quick Start (Local)
+
+You need two terminals — one for the server, one for the client.
+
+### 1. Start the Server
+
+```bash
+cd server
+npm install
+node index.js
+```
+
+Server runs on **http://localhost:3001**
+
+### 2. Start the Client
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Client runs on **http://localhost:5173**
+
+Open [http://localhost:5173](http://localhost:5173) in your browser.
+
+> **Multiple players locally**: open the same URL in two different browser tabs/windows. Each tab acts as a separate player.
+
+---
+
+## How to Demo (Step-by-Step)
+
+### Setup
+1. Start both server and client as above.
+2. Open **two browser tabs** to `http://localhost:5173`.
+
+### Create a Room (Tab 1 — the Host)
+1. Enter a username and pick an avatar.
+2. Click **Play**.
+3. Click **Create Room**.
+4. Adjust settings if you want (rounds, draw time, max players) — or leave defaults.
+5. Click **Create**. You'll land in the **Lobby** with a 6-character room code shown at the top.
+
+### Join the Room (Tab 2 — the Guesser)
+1. Enter a different username and avatar.
+2. Click **Play** → **Join Room**.
+3. Type in the room code from Tab 1.
+4. Click **Join**. Both players now appear in the lobby.
+
+### Start the Game (Tab 1)
+1. The host clicks **Start Game** (enabled once ≥ 2 players have joined).
+2. A random player is picked to draw first and is shown 3 word choices.
+
+### Playing a Round
+- **Drawer**: Click a word to draw it. Use the palette at the bottom — pick colors, brush size, eraser, undo, or clear.
+- **Guessers**: Type guesses in the chat on the right. A correct guess turns the message green and awards points.
+- At half-time, a hint appears revealing some letters.
+- Round ends when everyone guesses or the timer runs out.
+
+### Between Rounds
+- Scores update and the next player is chosen automatically.
+- After all rounds, a winner screen is shown and players return to the lobby.
+
+---
+
+## Project Structure
+
+```
+skribbl-clone/
+├── client/          # React frontend (Vite)
+│   └── src/
+│       ├── pages/   # HomePage, LobbyPage, GamePage
+│       ├── components/  # Canvas, Chat, Palette, Word, Clock, etc.
+│       └── contexts/    # GameContext, CanvasContext (all shared state)
+└── server/          # Node.js + Express + Socket.IO backend
+    ├── index.js         # All socket event handlers
+    └── config/
+        ├── game.js      # Game class (turn logic, scoring, hints)
+        ├── player.js    # Player class
+        ├── room.js      # Room class (wraps Game + settings)
+        └── words.js     # Word list
+```
+
+For a full architecture walkthrough, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `VITE_SERVER_URL` | `http://localhost:3001` | WebSocket server URL (set for production) |
+| `PORT` | `3001` | Port the server listens on |
+
+To set the client's server URL for production, create `client/.env`:
+```
+VITE_SERVER_URL=https://your-server-url.com
+```
+
+---
+
+## Deploying to Production
+
+### Server (Render / Railway)
+1. Create a new **Web Service** pointed at the `server/` folder (or repo root with `cd server && node index.js` as the start command).
+2. Set `PORT` environment variable if required (most platforms set this automatically).
+3. Note the deployed URL (e.g. `https://your-app.onrender.com`).
+
+### Client (Vercel / Netlify)
+1. Set the **root directory** to `client/`.
+2. Build command: `npm run build`
+3. Output directory: `dist`
+4. Add environment variable: `VITE_SERVER_URL=https://your-app.onrender.com`
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, Vite, SCSS |
+| Realtime | Socket.IO (client + server) |
+| Backend | Node.js, Express |
+| Drawing | HTML5 Canvas API |
+
+---
+
+## Features
+
+- Create/join rooms with shareable room codes
+- Lobby with host-controlled game start
+- Configurable rounds, draw time, max players
+- Turn-based drawing with word selection (3 choices per turn)
+- Real-time drawing sync across all players
+- Live chat with automatic guess detection and scoring
+- Hints at half-time
+- Undo last stroke, eraser tool, color palette, brush sizes
+- Winner screen after all rounds
